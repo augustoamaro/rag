@@ -94,3 +94,16 @@ async def test_same_relative_path_in_two_folders_is_rejected(
 
     with pytest.raises(ValueError, match=r"index\.md"):
         await _ingest([tmp_path / "vault", tmp_path / "study"], session_factory)
+
+
+async def test_a_missing_folder_fails_before_anything_is_deleted(
+    corpus: Path, tmp_path: Path, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await _ingest([corpus], session_factory)
+    shutil.rmtree(corpus)
+
+    with pytest.raises(FileNotFoundError, match="corpus"):
+        await _ingest([corpus], session_factory)
+
+    async with session_factory() as session:
+        assert (await session.scalars(select(Document.path))).all() != []

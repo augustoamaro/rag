@@ -77,9 +77,12 @@ def collect_sources(roots: Sequence[Path]) -> dict[str, Path]:
     """Map each note's stored path (relative to its root) to its file on disk.
 
     Paths must be unique across roots; a clash is an error rather than a silent overwrite.
+    A missing folder is an error too: read as "no notes", it would empty the index.
     """
     sources: dict[str, Path] = {}
     for root in roots:
+        if not root.is_dir():
+            raise FileNotFoundError(f"corpus folder {root} does not exist")
         for path in find_notes(root):
             if path in sources:
                 raise ValueError(
