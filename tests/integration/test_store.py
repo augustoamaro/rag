@@ -42,6 +42,15 @@ async def test_saved_note_is_stored_with_its_chunks(session: AsyncSession) -> No
     assert chunk.embedding is not None
 
 
+async def test_tags_and_links_are_stored_with_the_document(session: AsyncSession) -> None:
+    await _save(session, "ia/busca.md", "---\ntags: [ia]\n---\n# Busca\n\nVer [[embeddings]]. #rrf")
+
+    document = await session.scalar(select(Document))
+
+    assert document is not None
+    assert (document.tags, document.links) == (["ia", "rrf"], ["embeddings"])
+
+
 async def test_saving_again_replaces_the_previous_version(session: AsyncSession) -> None:
     await _save(session, "cafe/extracao.md", "# Café\n\nVersão um.")
     await _save(session, "cafe/extracao.md", "# Café\n\nVersão dois.")
