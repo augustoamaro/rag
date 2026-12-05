@@ -5,21 +5,26 @@ itself lives in the ingest, retrieve and generate packages.
 """
 
 import asyncio
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from rag.config import Settings
+from rag.evaluation.golden import load_golden_set
+from rag.evaluation.runner import RetrievalEvaluation, evaluate_retrieval
 from rag.generate.answer import Answer
 from rag.ingest.pipeline import IngestReport, ingest
-from rag.render import render_answer, render_hits, render_ingest_report
-from rag.retrieve.dense import Retrieval, retrieve
+from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
+from rag.retrieve.dense import Hit, Retrieval, retrieve
 from rag.wiring import make_chunker, make_generator, open_services
 
 app = typer.Typer(help="Retrieval-augmented generation over Markdown notes.", no_args_is_help=True)
 
 TopK = Annotated[int | None, typer.Option("--k", help="How many passages to retrieve.")]
 Trace = Annotated[bool, typer.Option(help="Show scores and the timing of each step.")]
+
+PRIVATE_GOLDEN_SET = Path("evals/private/golden.jsonl")
 
 
 @app.command("ingest")
@@ -58,6 +63,33 @@ def ask_command(question: str, k: TopK = None, trace: Trace = False) -> None:
         typer.echo(_usage_line(answer))
 
 
+@app.command("eval")
+def eval_command(
+    golden: Annotated[Path, typer.Option(help="JSONL golden set.")] = PRIVATE_GOLDEN_SET,
+    retrieval_only: Annotated[
+        bool, typer.Option(help="Score retrieval only: free, no Claude calls.")
+    ] = False,
+) -> None:
+    """Score the golden set: hit@6, recall@10 and MRR@10, overall and per question type."""
+    if not retrieval_only:
+        typer.echo(
+            "Answer metrics need the Claude judge, which is not built yet. "
+            "Run with --retrieval-only.",
+            err=True,
+        )
+        raise typer.Exit(1)
+    if not golden.exists():
+        typer.echo(
+            f"No golden set at {golden}. Write your questions in {PRIVATE_GOLDEN_SET} "
+            "(format: evals/README.md) or pass --golden evals/golden.example.jsonl.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
+    evaluation = asyncio.run(_evaluate(Settings(), golden))
+    typer.echo(render_evaluation(evaluation))
+
+
 async def _ingest(settings: Settings, full: bool) -> IngestReport:
     async with open_services(settings) as services:
         return await ingest(
@@ -72,6 +104,16 @@ async def _ingest(settings: Settings, full: bool) -> IngestReport:
 async def _retrieve(settings: Settings, question: str, k: int) -> Retrieval:
     async with open_services(settings) as services, services.session_factory() as session:
         return await retrieve(session, services.embedder, question, k)
+
+
+async def _evaluate(settings: Settings, golden: Path) -> RetrievalEvaluation:
+    questions = load_golden_set(golden)
+    async with open_services(settings) as services, services.session_factory() as session:
+
+        async def search(question: str, k: int) -> list[Hit]:
+            return (await retrieve(session, services.embedder, question, k)).hits
+
+        return await evaluate_retrieval(questions, search)
 
 
 def _usage_line(answer: Answer) -> str:
