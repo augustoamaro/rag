@@ -9,12 +9,30 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import DateTime, ForeignKey, Text, UniqueConstraint, func, text
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy import (
+    Computed,
+    DateTime,
+    ForeignKey,
+    Index,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Set by the embedding model (qwen3-embedding:0.6b). Changing it needs a migration and a reindex.
 EMBEDDING_DIMENSIONS = 1024
+
+# The words of a chunk for full-text search, weighted by where they appear: headings
+# count most (A), then the Phase 5 context (B), then the text (C). Postgres computes
+# it on every write. The configuration ``pt_unaccent`` comes from migration 0003.
+TSV_EXPRESSION = (
+    "setweight(to_tsvector('pt_unaccent'::regconfig, heading_path), 'A') || "
+    "setweight(to_tsvector('pt_unaccent'::regconfig, coalesce(context, '')), 'B') || "
+    "setweight(to_tsvector('pt_unaccent'::regconfig, text), 'C')"
+)
 
 
 class Base(DeclarativeBase):
@@ -55,7 +73,10 @@ class Chunk(Base):
     """A passage of a document: the unit that is searched, ranked and cited."""
 
     __tablename__ = "chunks"
-    __table_args__ = (UniqueConstraint("document_id", "position"),)
+    __table_args__ = (
+        UniqueConstraint("document_id", "position"),
+        Index("chunks_tsv_gin", "tsv", postgresql_using="gin"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
@@ -66,5 +87,9 @@ class Chunk(Base):
     token_count: Mapped[int]
     content_hash: Mapped[str]
     embedding: Mapped[list[float] | None] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
+    # Deferred: only keyword search reads it, and it does so in SQL.
+    tsv: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(TSV_EXPRESSION, persisted=True), deferred=True
+    )
 
     document: Mapped[Document] = relationship(back_populates="chunks")

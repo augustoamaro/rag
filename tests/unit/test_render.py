@@ -5,7 +5,8 @@ from rag.evaluation.runner import QuestionResult, RetrievalEvaluation, Scores
 from rag.generate.answer import Answer, AnswerPart, Citation
 from rag.ingest.pipeline import IngestReport
 from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
-from rag.retrieve.dense import Hit, Retrieval
+from rag.retrieve.hits import Hit
+from rag.retrieve.pipeline import Retrieval
 
 AMARGOR = Citation("cafe/extracao.md#amargor", "Extração do café > Amargor", "Moa mais grosso")
 MOAGEM = Citation("cafe/extracao.md#moagem", "Extração do café > Moagem", "moagem média")
@@ -44,23 +45,29 @@ def _retrieval() -> Retrieval:
         "Extração do café > Amargor",
         "Moa mais grosso\nou use água a 92 °C.",
         rank=1,
-        score=0.8123,
+        score=0.0325,
+        ranks={"dense": 2, "fts": 1},
     )
-    return Retrieval("café amargo", [hit], embed_ms=41.7, search_ms=3.2)
+    timings = {"embed": 41.7, "fts": 2.1, "dense": 3.2, "fusion": 0.04}
+    return Retrieval("café amargo", "hybrid", [hit], timings)
 
 
 def test_hits_show_rank_score_source_and_a_one_line_preview() -> None:
     rendered = render_hits(_retrieval(), trace=False)
 
-    assert "1. 0.812  cafe/extracao.md#amargor" in rendered
+    assert "1. 0.0325  cafe/extracao.md#amargor" in rendered
     assert "Moa mais grosso ou use água a 92 °C." in rendered
     assert "ms" not in rendered
 
 
-def test_trace_adds_the_timing_of_each_step() -> None:
+def test_trace_shows_each_hits_rank_in_every_list() -> None:
+    assert "dense #2, fts #1" in render_hits(_retrieval(), trace=True)
+
+
+def test_trace_adds_the_mode_and_the_timing_of_each_step() -> None:
     rendered = render_hits(_retrieval(), trace=True)
 
-    assert "embed 41.7 ms" in rendered and "search 3.2 ms" in rendered
+    assert "trace (hybrid): embed 41.7 ms, fts 2.1 ms, dense 3.2 ms, fusion 0.0 ms" in rendered
 
 
 def test_ingest_report_summarises_counts_and_lists_failures() -> None:

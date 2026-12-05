@@ -4,7 +4,7 @@ I ask questions about my own Markdown notes and get answers that cite the exact 
 
 I'm building it from scratch, in async Python on PostgreSQL + pgvector, without a RAG framework. Each technique (chunking, hybrid search, reranking, grounded generation) lands in its own phase and has to earn its place on an evaluation set.
 
-> **Status:** Phase 2 of 9. Chunks follow the headings of each note; vector search and cited answers run from the command line.
+> **Status:** Phase 3 of 9. Chunks follow the headings of each note, and search combines keywords with vectors.
 
 ![How it works: ingestion turns notes into vectors in PostgreSQL; a query embeds the question, finds the nearest chunks and asks Claude for a cited answer](docs/architecture.svg)
 
@@ -14,21 +14,26 @@ There are two paths, and they meet in PostgreSQL.
 
 **Ingestion** (`rag ingest`) reads each note, splits it into one chunk per section, turns every chunk into a vector with a local model, and saves it. Only notes that changed are processed again.
 
-**Query** (`rag ask`) turns the question into a vector with the same model, finds the 6 closest chunks, and sends them to Claude. Claude answers only from those chunks and cites the one behind each sentence.
+**Query** (`rag ask`) searches two ways at once: by the question's words, with Postgres full-text search, and by its meaning, with the vector from the same model. Reciprocal Rank Fusion merges both rankings and the best 6 chunks go to Claude, which answers only from them and cites the one behind each sentence.
 
 The green tags in the figure are the next phases, each placed on the step it changes. The amber bracket is the evaluation: `rag eval` scores retrieval on a set of hand-written questions, for free, on every change.
 
 ```console
-$ rag search "how long should I rest between intervals?" --k 3
-1. 0.525  corrida/treino.md#treino-de-corrida
-   # Treino de corrida ## Rodagem leve 80% dos treinos da semana devem ser em ritmo de conversa, com o coração abaixo de 75% da frequência máxima. A melhora vem do
-2. 0.303  ia/reranking.md#reranking
-   # Reranking ## Cross-encoder O reranker lê a pergunta e o trecho juntos e dá uma nota de relevância. É lento demais para o corpus inteiro, então reordena só os
-3. 0.292  ia/busca-hibrida.md#busca-hibrida
+$ rag search "Tesouro Selic ou CDB?" --k 3 --trace
+1. 0.0328  financas/reserva.md#reserva-de-emergencia
+   dense #1, fts #1
+   # Reserva de emergência ## Quanto guardar A reserva de emergência cobre de 6 a 12 meses de custo de vida e fica num investimento com liquidez diária, como Tesou
+2. 0.0161  ia/busca-hibrida.md#busca-hibrida
+   dense #2
    # Busca híbrida Combina busca por palavras com busca por vetores. Ver também embeddings e reranker. ## BM25 O BM25 pontua um trecho pelas palavras da pergunta q
+3. 0.0159  ia/reranking.md#reranking
+   dense #3
+   # Reranking ## Cross-encoder O reranker lê a pergunta e o trecho juntos e dá uma nota de relevância. É lento demais para o corpus inteiro, então reordena só os
+
+trace (hybrid): embed 48.5 ms, fts 7.4 ms, dense 10.6 ms, fusion 0.0 ms
 ```
 
-That run is on the sample notes in `examples/corpus/`, which are in Portuguese. The English question still lands on the running note, because the embedding model is multilingual.
+That run is on the sample notes in `examples/corpus/`. The trace shows where each search placed every chunk: only the emergency-fund note has these words, so it tops both lists and wins the fusion. The other two came from vectors alone. Vector search ranks them close behind (cosine 0.37 against 0.42), even though neither says anything about Tesouro Selic. Telling those apart is what keyword search is for.
 
 ## Why it's built this way
 
@@ -69,8 +74,8 @@ At home it will run on one VM in my Proxmox server, with the same Docker Compose
 |---|---|---|---|
 | 0 | Postgres + pgvector, migrations, CI, evaluation format | Evaluate before building | done |
 | 1 | Fixed-size chunks, vector search, cited answers | Embeddings and retrieve-then-generate | done |
-| 2 | Chunks that follow the note's headings | Chunking is the cheapest lever | now |
-| 3 | Keyword search fused with vectors (RRF) | Exact words versus meaning | |
+| 2 | Chunks that follow the note's headings | Chunking is the cheapest lever | done |
+| 3 | Keyword search fused with vectors (RRF) | Exact words versus meaning | now |
 | 4 | Cross-encoder reranker, HNSW index | Recall first, precision second | |
 | 5 | A line of context added to every chunk | Contextual retrieval and prompt caching | |
 | 6 | Async API with streaming, background worker | Serving and observing RAG | |

@@ -4,7 +4,7 @@ import pytest
 
 from rag.evaluation.golden import GoldenQuestion, QuestionType
 from rag.evaluation.runner import evaluate_retrieval
-from rag.retrieve.dense import Hit
+from rag.retrieve.hits import Hit
 
 
 def _hit(rank: int, path: str, heading: str) -> Hit:

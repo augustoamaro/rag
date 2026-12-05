@@ -3,7 +3,7 @@
 import pytest
 
 from rag.evaluation.metrics import covered_sources, hit_at_k, recall_at_k, reciprocal_rank
-from rag.retrieve.dense import Hit
+from rag.retrieve.hits import Hit
 
 A, B, C = "cafe/extracao.md#amargor", "cafe/extracao.md#moagem", "ia/embeddings.md#limites"
 

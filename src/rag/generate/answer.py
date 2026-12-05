@@ -16,7 +16,7 @@ from anthropic.types.beta import BetaMessage
 
 from rag.config import Effort
 from rag.ingest.markdown import HEADING_SEPARATOR
-from rag.retrieve.dense import Hit
+from rag.retrieve.hits import Hit
 
 # Server-side fallback: if the model declines on policy grounds, the API retries on
 # the model Anthropic recommends for that case, inside the same call.

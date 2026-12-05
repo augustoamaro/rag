@@ -7,7 +7,7 @@ Every function takes the ranked hits as the set of sources each one covers
 from collections.abc import Sequence, Set
 
 from rag.ingest.markdown import anchor, find_headings
-from rag.retrieve.dense import Hit
+from rag.retrieve.hits import Hit
 
 Ranked = Sequence[Set[str]]
 
