@@ -1,6 +1,7 @@
 """What every retriever returns: a ranked passage and where it came from."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from rag.ingest.markdown import HEADING_SEPARATOR, anchor
 
@@ -16,6 +17,8 @@ class Hit:
     text: str
     rank: int
     score: float
+    # Where each retriever placed it, by retriever name ("dense", "fts"), for the trace.
+    ranks: Mapping[str, int] = field(default_factory=dict)
 
     @property
     def headings(self) -> list[str]:
