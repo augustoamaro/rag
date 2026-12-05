@@ -9,8 +9,8 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import DateTime, ForeignKey, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import DateTime, ForeignKey, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 # Set by the embedding model (qwen3-embedding:0.6b). Changing it needs a migration and a reindex.
@@ -37,6 +37,9 @@ class Document(Base):
     title: Mapped[str]
     content_hash: Mapped[str]
     frontmatter: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # From the frontmatter and inline #tags, and the notes its [[wikilinks]] point to.
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    links: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     modified_at: Mapped[datetime]
     indexed_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

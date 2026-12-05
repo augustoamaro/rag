@@ -11,6 +11,7 @@ from pydantic import PostgresDsn, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
+ChunkerName = Literal["fixed", "headings"]
 
 
 class Settings(BaseSettings):
@@ -31,8 +32,13 @@ class Settings(BaseSettings):
     generation_effort: Effort = "medium"
     max_answer_tokens: int = 4000
 
-    chunk_tokens: int = 500
-    chunk_overlap_tokens: int = 75
+    # "headings" (Phase 2) cuts by section; "fixed" (Phase 1) stays for comparison.
+    # Changing the chunker needs `rag ingest --full`: unchanged notes are skipped.
+    chunker: ChunkerName = "headings"
+    chunk_tokens: int = 500  # fixed
+    chunk_overlap_tokens: int = 75  # fixed
+    section_max_tokens: int = 800  # headings: longer sections are split on paragraphs
+    section_min_tokens: int = 100  # headings: shorter sections join a neighbour
     top_k: int = 6
 
     @field_validator("corpus_paths", mode="before")

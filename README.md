@@ -4,7 +4,7 @@ I ask questions about my own Markdown notes and get answers that cite the exact 
 
 I'm building it from scratch, in async Python on PostgreSQL + pgvector, without a RAG framework. Each technique (chunking, hybrid search, reranking, grounded generation) lands in its own phase and has to earn its place on an evaluation set.
 
-> **Status:** Phase 1 of 9, naive RAG. Fixed-size chunks, vector search and cited answers from the command line.
+> **Status:** Phase 2 of 9. Chunks follow the headings of each note; vector search and cited answers run from the command line.
 
 ![How it works: ingestion turns notes into vectors in PostgreSQL; a query embeds the question, finds the nearest chunks and asks Claude for a cited answer](docs/architecture.svg)
 
@@ -12,7 +12,7 @@ I'm building it from scratch, in async Python on PostgreSQL + pgvector, without 
 
 There are two paths, and they meet in PostgreSQL.
 
-**Ingestion** (`rag ingest`) reads each note, splits it into chunks, turns every chunk into a vector with a local model, and saves it. Only notes that changed are processed again.
+**Ingestion** (`rag ingest`) reads each note, splits it into one chunk per section, turns every chunk into a vector with a local model, and saves it. Only notes that changed are processed again.
 
 **Query** (`rag ask`) turns the question into a vector with the same model, finds the 6 closest chunks, and sends them to Claude. Claude answers only from those chunks and cites the one behind each sentence.
 
@@ -22,10 +22,10 @@ The green tags in the figure are the next phases, each placed on the step it cha
 $ rag search "how long should I rest between intervals?" --k 3
 1. 0.525  corrida/treino.md#treino-de-corrida
    # Treino de corrida ## Rodagem leve 80% dos treinos da semana devem ser em ritmo de conversa, com o coração abaixo de 75% da frequência máxima. A melhora vem do
-2. 0.299  ia/reranking.md#reranking
+2. 0.303  ia/reranking.md#reranking
    # Reranking ## Cross-encoder O reranker lê a pergunta e o trecho juntos e dá uma nota de relevância. É lento demais para o corpus inteiro, então reordena só os
-3. 0.275  ia/busca-hibrida.md#busca-hibrida
-   # Busca híbrida Combina busca por palavras com busca por vetores. Ver também [[embeddings]] e [[reranking|reranker]]. ## BM25 O BM25 pontua um trecho pelas pala
+3. 0.292  ia/busca-hibrida.md#busca-hibrida
+   # Busca híbrida Combina busca por palavras com busca por vetores. Ver também embeddings e reranker. ## BM25 O BM25 pontua um trecho pelas palavras da pergunta q
 ```
 
 That run is on the sample notes in `examples/corpus/`, which are in Portuguese. The English question still lands on the running note, because the embedding model is multilingual.
@@ -68,8 +68,8 @@ At home it will run on one VM in my Proxmox server, with the same Docker Compose
 | Phase | What changes | What it teaches | |
 |---|---|---|---|
 | 0 | Postgres + pgvector, migrations, CI, evaluation format | Evaluate before building | done |
-| 1 | Fixed-size chunks, vector search, cited answers | Embeddings and retrieve-then-generate | now |
-| 2 | Chunks that follow the note's headings | Chunking is the cheapest lever | |
+| 1 | Fixed-size chunks, vector search, cited answers | Embeddings and retrieve-then-generate | done |
+| 2 | Chunks that follow the note's headings | Chunking is the cheapest lever | now |
 | 3 | Keyword search fused with vectors (RRF) | Exact words versus meaning | |
 | 4 | Cross-encoder reranker, HNSW index | Recall first, precision second | |
 | 5 | A line of context added to every chunk | Contextual retrieval and prompt caching | |

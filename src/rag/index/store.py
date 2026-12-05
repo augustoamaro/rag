@@ -40,6 +40,8 @@ async def save_document(
         title=note.title,
         content_hash=note.content_hash,
         frontmatter=note.frontmatter,
+        tags=list(note.tags),
+        links=list(note.links),
         modified_at=modified_at,
         chunks=[
             Chunk(

@@ -69,3 +69,22 @@ def test_frontmatter_dates_become_iso_strings() -> None:
     note = parse_note("cafe/extracao.md", text)
 
     assert note.frontmatter == {"created": "2026-11-20", "reviews": ["2026-12-01"]}
+
+
+def test_wikilinks_become_plain_text_and_are_kept_as_links() -> None:
+    note = parse_note("ia/busca.md", "# Busca\n\nVer [[embeddings]] e [[reranking|o reranker]].")
+
+    assert note.body == "# Busca\n\nVer embeddings e o reranker."
+    assert note.links == ("embeddings", "reranking")
+
+
+def test_tags_join_frontmatter_and_inline_tags() -> None:
+    text = "---\ntags: [ia, busca]\n---\n# Busca\n\nRRF junta rankings. #fusao #ia"
+
+    assert parse_note("ia/busca.md", text).tags == ("ia", "busca", "fusao")
+
+
+def test_frontmatter_tags_may_be_a_single_string() -> None:
+    text = '---\ntags: "ia, #busca"\n---\nTexto.'
+
+    assert parse_note("ia/busca.md", text).tags == ("ia", "busca")

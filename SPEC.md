@@ -92,9 +92,10 @@ rag/
 │   │   └── session.py          # async engine and sessions
 │   ├── ingest/
 │   │   ├── discovery.py        # finds the notes, applies .ragignore
-│   │   ├── notes.py            # Markdown file → Note (frontmatter, title, hash)
-│   │   ├── markdown.py         # headings and anchors
-│   │   ├── chunking.py         # Note → chunks
+│   │   ├── notes.py            # Markdown file → Note (frontmatter, title, tags, links, hash)
+│   │   ├── obsidian.py         # wikilinks to plain text, inline #tags
+│   │   ├── markdown.py         # headings, anchors, code fences
+│   │   ├── chunking.py         # Note → chunks: by heading, or fixed windows for comparison
 │   │   ├── contextualize.py    # Phase 5
 │   │   └── pipeline.py         # incremental ingestion, one transaction per note
 │   ├── index/
@@ -137,7 +138,8 @@ CREATE TEXT SEARCH CONFIGURATION pt_unaccent (COPY = portuguese);
 ALTER TEXT SEARCH CONFIGURATION pt_unaccent
   ALTER MAPPING FOR hword, hword_part, word WITH unaccent, portuguese_stem;
 
-documents (id, path UNIQUE, title, content_hash, frontmatter JSONB, mtime, indexed_at)
+documents (id, path UNIQUE, title, content_hash, frontmatter JSONB, tags text[], links text[],
+           modified_at, indexed_at)
 chunks    (id, document_id FK, ord, heading_path, text, context, token_count, content_hash,
            embedding vector(1024),
            tsv tsvector GENERATED ALWAYS AS (
@@ -158,6 +160,7 @@ queries     (id, question, created_at, trace JSONB, answer, usage JSONB, latency
 | Migration | Phase | Adds |
 |---|---|---|
 | `0001` | 0 | `vector` extension, `documents`, `chunks` |
+| `0002` | 2 | `documents.tags` and `documents.links` |
 | next | 3 | `unaccent`, `pt_unaccent`, the generated `tsv` column and its GIN index |
 | next | 4 | the HNSW index |
 | next | 6 | `ingest_jobs`, `queries` |
@@ -200,7 +203,7 @@ Each list describes where the plan ends up; the phase in parentheses says when a
 
 1. `rag ingest` (later also `POST /ingest`) lists the `.md` files under `RAG_CORPUS_PATHS` and applies `.ragignore`. Only files whose hash differs from the database are processed.
 2. From Phase 6, each changed file becomes a job. The worker takes jobs with `SKIP LOCKED`, so several workers never take the same one; a failed job is retried up to 3 times and then kept with its error.
-3. Chunking: fixed 500-token windows with 75 tokens of overlap in Phase 1. From Phase 2 it splits on headings (`#`, `##`, `###`); a section over ~800 tokens is split on paragraphs with ~15% overlap, and one under ~100 tokens merges with its sibling.
+3. Chunking splits on headings (`#`, `##`, `###`). A section over 800 tokens is split on paragraphs with ~15% overlap, and every piece repeats the section's heading. A section under 100 tokens joins a neighbour in the same branch of headings. The Phase 1 chunker (fixed 500-token windows, 75 of overlap) stays behind `RAG_CHUNKER=fixed`, for comparison.
 4. Each chunk gets 50–100 tokens of context that place it in its note (Phase 5).
 5. Embeddings are generated in batches, and each note is written in one transaction.
 6. Notes that disappeared from disk are deleted, and their chunks with them.
