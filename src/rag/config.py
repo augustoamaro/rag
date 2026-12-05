@@ -1,12 +1,16 @@
 """Application settings, read once from the environment or a ``.env`` file.
 
-Every variable uses the ``RAG_`` prefix, so ``database_url`` comes from
-``RAG_DATABASE_URL``. A missing or malformed value fails at startup instead of
-deep inside a request.
+Every variable uses the ``RAG_`` prefix (``RAG_DATABASE_URL``, ``RAG_CORPUS_PATHS``...).
+Invalid or missing values stop the program at startup, not halfway through a query.
 """
 
-from pydantic import PostgresDsn
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import PostgresDsn, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 class Settings(BaseSettings):
@@ -15,3 +19,25 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RAG_", env_file=".env", extra="ignore")
 
     database_url: PostgresDsn
+
+    # Comma-separated folders of Markdown notes. NoDecode keeps pydantic-settings
+    # from expecting JSON, so the split below sees the raw string.
+    corpus_paths: Annotated[list[Path], NoDecode] = []
+
+    ollama_host: str = "http://localhost:11434"
+    embedding_model: str = "qwen3-embedding:0.6b"
+
+    generation_model: str = "claude-opus-5-5"
+    generation_effort: Effort = "medium"
+    max_answer_tokens: int = 4000
+
+    chunk_tokens: int = 500
+    chunk_overlap_tokens: int = 75
+    top_k: int = 6
+
+    @field_validator("corpus_paths", mode="before")
+    @classmethod
+    def split_and_expand(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [Path(part.strip()).expanduser() for part in value.split(",") if part.strip()]
+        return value
