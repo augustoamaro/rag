@@ -1,0 +1,75 @@
+"""Plain-text rendering of answers, hits and ingestion reports for the CLI."""
+
+from rag.generate.answer import Answer, AnswerPart, Citation
+from rag.ingest.pipeline import IngestReport
+from rag.render import render_answer, render_hits, render_ingest_report
+from rag.retrieve.dense import Hit, Retrieval
+
+AMARGOR = Citation("cafe/extracao.md#amargor", "Extração do café > Amargor", "Moa mais grosso")
+MOAGEM = Citation("cafe/extracao.md#moagem", "Extração do café > Moagem", "moagem média")
+
+
+def _answer(*parts: AnswerPart) -> Answer:
+    return Answer(list(parts), "claude-opus-5-5", "end_turn", 900, 60, latency_ms=1200)
+
+
+def test_cited_parts_get_numbered_markers_and_a_source_list() -> None:
+    answer = _answer(
+        AnswerPart("Moa mais grosso.", [AMARGOR]),
+        AnswerPart(" Para o coado, média.", [MOAGEM]),
+        AnswerPart(" De novo grosso.", [AMARGOR]),
+        AnswerPart(" Fim."),
+    )
+
+    rendered = render_answer(answer)
+
+    assert rendered.startswith(
+        "Moa mais grosso. [1] Para o coado, média. [2] De novo grosso. [1] Fim."
+    )
+    assert '[1] cafe/extracao.md#amargor: "Moa mais grosso"' in rendered
+    assert '[2] cafe/extracao.md#moagem: "moagem média"' in rendered
+
+
+def test_answer_without_citations_has_no_source_list() -> None:
+    assert "Sources" not in render_answer(_answer(AnswerPart("Não encontrei nas notas.")))
+
+
+def _retrieval() -> Retrieval:
+    hit = Hit(
+        7,
+        "cafe/extracao.md",
+        "Extração do café",
+        "Extração do café > Amargor",
+        "Moa mais grosso\nou use água a 92 °C.",
+        rank=1,
+        score=0.8123,
+    )
+    return Retrieval("café amargo", [hit], embed_ms=41.7, search_ms=3.2)
+
+
+def test_hits_show_rank_score_source_and_a_one_line_preview() -> None:
+    rendered = render_hits(_retrieval(), trace=False)
+
+    assert "1. 0.812  cafe/extracao.md#amargor" in rendered
+    assert "Moa mais grosso ou use água a 92 °C." in rendered
+    assert "ms" not in rendered
+
+
+def test_trace_adds_the_timing_of_each_step() -> None:
+    rendered = render_hits(_retrieval(), trace=True)
+
+    assert "embed 41.7 ms" in rendered and "search 3.2 ms" in rendered
+
+
+def test_ingest_report_summarises_counts_and_lists_failures() -> None:
+    report = IngestReport(
+        added=["a.md", "b.md"],
+        updated=["c.md"],
+        unchanged=3,
+        failed={"x.md": "x.md: invalid YAML frontmatter"},
+    )
+
+    rendered = render_ingest_report(report)
+
+    assert "added 2, updated 1, unchanged 3, deleted 0, failed 1" in rendered
+    assert "x.md: invalid YAML frontmatter" in rendered

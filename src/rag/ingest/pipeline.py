@@ -52,7 +52,10 @@ async def ingest(
     for path, file in sources.items():
         try:
             note = parse_note(path, file.read_text(encoding="utf-8"))
-        except (ValueError, UnicodeDecodeError) as error:
+        except UnicodeDecodeError:
+            report.failed[path] = f"{path}: not UTF-8 text"
+            continue
+        except ValueError as error:  # parse errors already name the note
             report.failed[path] = str(error)
             continue
 
