@@ -66,7 +66,7 @@ The owner reads every line. Write code a reviewer understands on the first pass.
 
 - Python 3.12+ (the project pins 3.13), `uv` for everything (never plain `pip install`). Type hints on every public function; Pydantic for data crossing boundaries (API, config, JSONL).
 - Async all the way on I/O: FastAPI handlers, SQLAlchemy `AsyncSession` with `asyncpg`, `AsyncAnthropic`, the Ollama async client. CPU-bound work (the cross-encoder) runs in a thread pool, never blocking the event loop.
-- Layout as in `SPEC.md` §4. One module per pipeline stage.
+- Layout as in `SPEC.md` §3. One module per pipeline stage.
 - Schema changes only through Alembic migrations, reviewed by hand (autogenerate misses extensions, text search configurations and generated columns).
 - SQLAlchemy models for tables; hand-written SQL (`text()`) where the query itself is the lesson, as in hybrid search. Always bound parameters, never string formatting.
 - Embedder, reranker, Claude client and job queue sit behind small `Protocol`s, with fakes in `tests/fakes.py`. Unit tests never touch the network.
