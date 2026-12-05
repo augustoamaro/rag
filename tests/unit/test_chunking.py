@@ -136,7 +136,19 @@ def test_a_long_section_is_split_on_paragraphs_with_overlap() -> None:
     assert all(c.token_count <= 200 for c in chunks)
     assert all(c.heading_path == ("Longa",) for c in chunks)
     for previous, current in pairwise(chunks):
-        assert current.text.startswith(previous.text.split("\n\n")[-1])
+        heading, repeated, *_ = current.text.split("\n\n")
+        assert heading == "## Longa"
+        assert repeated == previous.text.split("\n\n")[-1]
+
+
+def test_every_piece_of_a_split_section_starts_with_its_heading() -> None:
+    body = _section("Moagem", 150) + _section("Amargor", 150)
+
+    chunks = chunk_by_headings(body, max_tokens=100, min_tokens=100)
+
+    assert [c.heading_path for c in chunks] == [("Moagem",)] * 2 + [("Amargor",)] * 2
+    assert all(c.text.startswith(f"## {c.heading_path[-1]}\n\n") for c in chunks)
+    assert all(c.token_count <= 100 for c in chunks)
 
 
 def test_a_paragraph_longer_than_the_limit_is_cut_into_windows() -> None:

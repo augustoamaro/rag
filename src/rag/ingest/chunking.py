@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, replace
 from itertools import pairwise
 
-from rag.ingest.markdown import find_headings, heading_path_at
+from rag.ingest.markdown import HEADING, find_headings, heading_path_at
 
 # An approximate token: a word or a single punctuation mark. Close enough to size
 # chunks; the embedding model accepts far more than one chunk.
@@ -95,31 +95,50 @@ def _sections(body: str) -> list[TextChunk]:
 
 
 def _split_long(section: TextChunk, max_tokens: int) -> list[TextChunk]:
-    """Pack whole paragraphs into chunks of up to ``max_tokens``, overlapping a little.
+    """Cut a section over ``max_tokens`` into pieces that each start with its heading.
 
-    A paragraph that alone exceeds the limit is cut into fixed windows.
+    Repeating the heading keeps every piece self-describing, and a heading line is
+    never left alone in a chunk of its own.
     """
     if section.token_count <= max_tokens:
         return [section]
 
+    first_line, _, rest = section.text.partition("\n")
+    if HEADING.match(first_line):
+        heading, content = first_line, rest.strip()
+    else:
+        heading, content = "", section.text
+    budget = max_tokens - count_tokens(heading)
+    return [
+        _chunk(f"{heading}\n\n{piece}" if heading else piece, section.heading_path)
+        for piece in _pack_paragraphs(content, budget)
+    ]
+
+
+def _pack_paragraphs(text: str, max_tokens: int) -> list[str]:
+    """Pack whole paragraphs into pieces of up to ``max_tokens``, overlapping a little.
+
+    A piece repeats the last paragraphs of the one before when they fit in about 15% of
+    the limit. A paragraph that alone exceeds the limit is cut into fixed windows.
+    """
     overlap_budget = int(max_tokens * PARAGRAPH_OVERLAP)
     paragraphs = [
         window.text
-        for paragraph in PARAGRAPH_BREAK.split(section.text)
+        for paragraph in PARAGRAPH_BREAK.split(text)
         for window in chunk_fixed(paragraph, size=max_tokens, overlap=overlap_budget)
     ]
 
-    windows: list[list[str]] = [[]]
+    pieces: list[list[str]] = [[]]
     for paragraph in paragraphs:
-        current = windows[-1]
+        current = pieces[-1]
         if current and _tokens([*current, paragraph]) > max_tokens:
             carried = _tail(current, overlap_budget)
             if _tokens([*carried, paragraph]) > max_tokens:
                 carried = []
-            windows.append([*carried, paragraph])
+            pieces.append([*carried, paragraph])
         else:
             current.append(paragraph)
-    return [_chunk("\n\n".join(window), section.heading_path) for window in windows]
+    return ["\n\n".join(piece) for piece in pieces]
 
 
 def _merge_short(chunks: list[TextChunk], max_tokens: int, min_tokens: int) -> list[TextChunk]:
