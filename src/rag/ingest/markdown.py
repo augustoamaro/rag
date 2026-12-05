@@ -46,6 +46,25 @@ def find_headings(body: str) -> list[Heading]:
     return headings
 
 
+def split_code_fences(body: str) -> list[tuple[str, bool]]:
+    """Cut ``body`` into consecutive pieces, each flagged ``True`` if it is fenced code.
+
+    Joining the pieces gives ``body`` back, so a caller can rewrite only the prose.
+    """
+    pieces: list[tuple[str, bool]] = []
+    in_fence = False
+    for line in body.splitlines(keepends=True):
+        opens_or_closes = CODE_FENCE.match(line) is not None
+        is_code = in_fence or opens_or_closes
+        if pieces and pieces[-1][1] == is_code:
+            pieces[-1] = (pieces[-1][0] + line, is_code)
+        else:
+            pieces.append((line, is_code))
+        if opens_or_closes:
+            in_fence = not in_fence
+    return pieces
+
+
 def heading_path_at(headings: list[Heading], offset: int) -> list[str]:
     """The chain of headings that encloses ``offset``, from the outermost to the innermost."""
     path: list[Heading] = []

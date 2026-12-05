@@ -1,6 +1,6 @@
 """Headings and their anchors."""
 
-from rag.ingest.markdown import anchor, find_headings, heading_path_at
+from rag.ingest.markdown import anchor, find_headings, heading_path_at, split_code_fences
 
 BODY = """# Extração do café
 
@@ -48,3 +48,13 @@ def test_heading_path_lists_the_enclosing_headings_at_an_offset() -> None:
     assert heading_path_at(headings, BODY.index("## Fusão")) == ["Extração do café", "Fusão RRF"]
     assert heading_path_at(headings, 0) == ["Extração do café"]
     assert heading_path_at([], 10) == []
+
+
+def test_code_fences_are_split_from_the_prose_around_them() -> None:
+    body = "Antes\n```\n# código\n```\nDepois"
+
+    assert split_code_fences(body) == [
+        ("Antes\n", False),
+        ("```\n# código\n```\n", True),
+        ("Depois", False),
+    ]
