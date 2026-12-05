@@ -11,9 +11,10 @@ from typing import Any
 
 import yaml
 
+from rag.ingest.markdown import find_headings
+
 # Obsidian frontmatter: a YAML block between two "---" lines at the very top.
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
-LEVEL_ONE_HEADING = re.compile(r"^# +(.+?)\s*#*\s*$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ def _title(path: str, frontmatter: dict[str, Any], body: str) -> str:
     """Frontmatter ``title``, else the first ``# heading``, else the file name."""
     if isinstance(frontmatter.get("title"), str) and frontmatter["title"].strip():
         return frontmatter["title"].strip()
-    heading = LEVEL_ONE_HEADING.search(body)
-    if heading is not None:
-        return heading.group(1)
+    level_one = next((h for h in find_headings(body) if h.level == 1), None)
+    if level_one is not None:
+        return level_one.text
     return PurePosixPath(path).stem

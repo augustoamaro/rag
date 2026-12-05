@@ -55,3 +55,9 @@ def test_invalid_frontmatter_names_the_note() -> None:
 
     with pytest.raises(ValueError, match=r"cafe/extracao\.md"):
         parse_note("cafe/extracao.md", text)
+
+
+def test_comment_inside_a_code_fence_is_not_the_title() -> None:
+    text = "```python\n# setup\n```\n\n# Treino leve\n"
+
+    assert parse_note("corrida/treino.md", text).title == "Treino leve"
