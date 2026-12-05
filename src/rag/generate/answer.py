@@ -15,8 +15,7 @@ from anthropic import AsyncAnthropic
 from anthropic.types.beta import BetaMessage
 
 from rag.config import Effort
-from rag.index.store import HEADING_SEPARATOR
-from rag.ingest.markdown import anchor
+from rag.ingest.markdown import HEADING_SEPARATOR
 from rag.retrieve.dense import Hit
 
 # Server-side fallback: if the model declines on policy grounds, the API retries on
@@ -73,13 +72,12 @@ class Answer:
 
 def search_result_block(hit: Hit) -> dict[str, Any]:
     """Turn a hit into a ``search_result`` block named ``path.md#heading``."""
-    headings = hit.heading_path.split(HEADING_SEPARATOR) if hit.heading_path else []
-    source = f"{hit.path}#{anchor(headings[-1])}" if headings else hit.path
+    headings = hit.headings
     if not headings or headings[0] != hit.title:
         headings.insert(0, hit.title)
     return {
         "type": "search_result",
-        "source": source,
+        "source": hit.source,
         "title": HEADING_SEPARATOR.join(headings),
         "content": [{"type": "text", "text": hit.text}],
         "citations": {"enabled": True},

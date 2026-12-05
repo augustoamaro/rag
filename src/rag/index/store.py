@@ -13,9 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rag.db.models import Chunk, Document
 from rag.ingest.chunking import TextChunk
+from rag.ingest.markdown import HEADING_SEPARATOR
 from rag.ingest.notes import Note
-
-HEADING_SEPARATOR = " > "
 
 
 async def document_hashes(session: AsyncSession) -> dict[str, str]:

@@ -8,6 +8,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+# How a chunk's chain of headings is stored and shown: "Extração do café > Amargor".
+HEADING_SEPARATOR = " > "
+
 HEADING = re.compile(r"^(#{1,6}) +(.+?)[ \t]*#*[ \t]*$")
 CODE_FENCE = re.compile(r"^(```|~~~)")
 
