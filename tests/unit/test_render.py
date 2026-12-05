@@ -5,7 +5,8 @@ from rag.evaluation.runner import QuestionResult, RetrievalEvaluation, Scores
 from rag.generate.answer import Answer, AnswerPart, Citation
 from rag.ingest.pipeline import IngestReport
 from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
-from rag.retrieve.dense import Hit, Retrieval
+from rag.retrieve.dense import Retrieval
+from rag.retrieve.hits import Hit
 
 AMARGOR = Citation("cafe/extracao.md#amargor", "Extração do café > Amargor", "Moa mais grosso")
 MOAGEM = Citation("cafe/extracao.md#moagem", "Extração do café > Moagem", "moagem média")

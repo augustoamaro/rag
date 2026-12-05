@@ -1,0 +1,27 @@
+"""What every retriever returns: a ranked passage and where it came from."""
+
+from dataclasses import dataclass
+
+from rag.ingest.markdown import HEADING_SEPARATOR, anchor
+
+
+@dataclass(frozen=True)
+class Hit:
+    """A retrieved passage with where it came from and how it ranked."""
+
+    chunk_id: int
+    path: str
+    title: str
+    heading_path: str
+    text: str
+    rank: int
+    score: float
+
+    @property
+    def headings(self) -> list[str]:
+        return self.heading_path.split(HEADING_SEPARATOR) if self.heading_path else []
+
+    @property
+    def source(self) -> str:
+        """The passage's name in citations and in the golden set: ``path.md#heading``."""
+        return f"{self.path}#{anchor(self.headings[-1])}" if self.headings else self.path

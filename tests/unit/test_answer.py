@@ -12,7 +12,7 @@ from rag.generate.answer import (
     parse_response,
     search_result_block,
 )
-from rag.retrieve.dense import Hit
+from rag.retrieve.hits import Hit
 
 HIT = Hit(
     chunk_id=7,

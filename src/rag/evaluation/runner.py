@@ -12,7 +12,7 @@ from statistics import mean
 
 from rag.evaluation.golden import GoldenQuestion, QuestionType
 from rag.evaluation.metrics import covered_sources, hit_at_k, recall_at_k, reciprocal_rank
-from rag.retrieve.dense import Hit
+from rag.retrieve.hits import Hit
 
 Search = Callable[[str, int], Awaitable[list[Hit]]]
 

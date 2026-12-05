@@ -16,7 +16,8 @@ from rag.evaluation.runner import RetrievalEvaluation, evaluate_retrieval
 from rag.generate.answer import Answer
 from rag.ingest.pipeline import IngestReport, ingest
 from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
-from rag.retrieve.dense import Hit, Retrieval, retrieve
+from rag.retrieve.dense import Retrieval, retrieve
+from rag.retrieve.hits import Hit
 from rag.wiring import make_chunker, make_generator, open_services
 
 app = typer.Typer(help="Retrieval-augmented generation over Markdown notes.", no_args_is_help=True)
