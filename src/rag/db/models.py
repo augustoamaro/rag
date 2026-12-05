@@ -1,0 +1,67 @@
+"""SQLAlchemy models for the notes index.
+
+A ``Document`` is one Markdown note; a ``Chunk`` is a passage of it, with the
+embedding used for vector search. The tables themselves are created by Alembic
+migrations, never by ``create_all``.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from pgvector.sqlalchemy import VECTOR
+from sqlalchemy import DateTime, ForeignKey, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Set by the embedding model (qwen3-embedding:0.6b). Changing it needs a migration and a reindex.
+EMBEDDING_DIMENSIONS = 1024
+
+
+class Base(DeclarativeBase):
+    """Declarative base: plain ``str`` maps to TEXT and ``datetime`` to TIMESTAMPTZ."""
+
+    type_annotation_map = {  # noqa: RUF012 - SQLAlchemy reads this class attribute
+        str: Text,
+        datetime: DateTime(timezone=True),
+        dict[str, Any]: JSONB,
+    }
+
+
+class Document(Base):
+    """One Markdown note, identified by its path relative to the corpus root."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(unique=True)
+    title: Mapped[str]
+    content_hash: Mapped[str]
+    frontmatter: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    modified_at: Mapped[datetime]
+    indexed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    chunks: Mapped[list["Chunk"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="Chunk.position",
+    )
+
+
+class Chunk(Base):
+    """A passage of a document: the unit that is searched, ranked and cited."""
+
+    __tablename__ = "chunks"
+    __table_args__ = (UniqueConstraint("document_id", "position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    position: Mapped[int]
+    heading_path: Mapped[str]
+    text: Mapped[str]
+    context: Mapped[str | None]
+    token_count: Mapped[int]
+    content_hash: Mapped[str]
+    embedding: Mapped[list[float] | None] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
+
+    document: Mapped[Document] = relationship(back_populates="chunks")
