@@ -1,8 +1,10 @@
 """Plain-text rendering of answers, hits and ingestion reports for the CLI."""
 
+from rag.evaluation.golden import QuestionType
+from rag.evaluation.runner import QuestionResult, RetrievalEvaluation, Scores
 from rag.generate.answer import Answer, AnswerPart, Citation
 from rag.ingest.pipeline import IngestReport
-from rag.render import render_answer, render_hits, render_ingest_report
+from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
 from rag.retrieve.dense import Hit, Retrieval
 
 AMARGOR = Citation("cafe/extracao.md#amargor", "Extração do café > Amargor", "Moa mais grosso")
@@ -73,3 +75,28 @@ def test_ingest_report_summarises_counts_and_lists_failures() -> None:
 
     assert "added 2, updated 1, unchanged 3, deleted 0, failed 1" in rendered
     assert "x.md: invalid YAML frontmatter" in rendered
+
+
+def test_evaluation_shows_overall_and_per_type_scores_and_the_misses() -> None:
+    miss = QuestionResult(
+        "q3",
+        QuestionType.KEYWORD,
+        ["ia/busca-hibrida.md#fusao-rrf"],
+        ["corrida/treino.md#descanso"],
+        hit=0.0,
+        recall=0.0,
+        reciprocal_rank=0.0,
+    )
+    evaluation = RetrievalEvaluation(
+        results=[miss],
+        overall=Scores(count=3, hit_at_k=2 / 3, recall=2 / 3, mrr=0.5),
+        by_type={QuestionType.KEYWORD: Scores(1, 0.0, 0.0, 0.0)},
+        skipped=1,
+    )
+
+    rendered = render_evaluation(evaluation)
+
+    assert "all            3   0.667      0.667   0.500" in rendered
+    assert "keyword        1   0.000      0.000   0.000" in rendered
+    assert "1 unanswerable question skipped" in rendered
+    assert "q3 (keyword): expected ia/busca-hibrida.md#fusao-rrf" in rendered

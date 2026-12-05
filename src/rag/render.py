@@ -1,5 +1,6 @@
 """Plain-text rendering for the CLI. Pure functions: data in, text out."""
 
+from rag.evaluation.runner import DEPTH, HIT_K, RetrievalEvaluation, Scores
 from rag.generate.answer import Answer, Citation
 from rag.ingest.pipeline import IngestReport
 from rag.retrieve.dense import Retrieval
@@ -58,6 +59,33 @@ def render_ingest_report(report: IngestReport) -> str:
     ]
     lines += [f"  skipped {error}" for error in report.failed.values()]
     return "\n".join(lines)
+
+
+def render_evaluation(evaluation: RetrievalEvaluation) -> str:
+    """A score table (overall, then per question type) followed by every miss."""
+    lines = [
+        f"{'':<12} {'n':>3} {f'hit@{HIT_K}':>7} {f'recall@{DEPTH}':>10} {f'mrr@{DEPTH}':>7}",
+        _score_row("all", evaluation.overall),
+    ]
+    lines += [_score_row(type_.value, scores) for type_, scores in evaluation.by_type.items()]
+    if evaluation.skipped:
+        noun = "question" if evaluation.skipped == 1 else "questions"
+        lines.append(f"\n{evaluation.skipped} unanswerable {noun} skipped (scored on answers)")
+
+    misses = [result for result in evaluation.results if not result.hit]
+    if misses:
+        lines += ["", f"Misses (no expected source in the top {HIT_K}):"]
+        for miss in misses:
+            lines.append(f"  {miss.id} ({miss.type.value}): expected {', '.join(miss.expected)}")
+            lines.append(f"    got {', '.join(miss.retrieved[:3]) or 'nothing'}")
+    return "\n".join(lines)
+
+
+def _score_row(label: str, scores: Scores) -> str:
+    return (
+        f"{label:<12} {scores.count:>3} {scores.hit_at_k:>7.3f} "
+        f"{scores.recall:>10.3f} {scores.mrr:>7.3f}"
+    )
 
 
 def _one_line(text: str) -> str:
