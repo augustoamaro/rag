@@ -6,6 +6,7 @@ Pure functions: the caller reads the file and passes its text in.
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -54,7 +55,18 @@ def _split_frontmatter(path: str, text: str) -> tuple[dict[str, Any], str]:
         data = {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: frontmatter must be a YAML mapping")
-    return data, text[match.end() :]
+    return _json_safe(data), text[match.end() :]
+
+
+def _json_safe(value: Any) -> Any:
+    """YAML reads ``2026-11-20`` as a date; store it as the ISO string so it fits JSONB."""
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    return value
 
 
 def _title(path: str, frontmatter: dict[str, Any], body: str) -> str:

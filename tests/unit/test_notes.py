@@ -61,3 +61,11 @@ def test_comment_inside_a_code_fence_is_not_the_title() -> None:
     text = "```python\n# setup\n```\n\n# Treino leve\n"
 
     assert parse_note("corrida/treino.md", text).title == "Treino leve"
+
+
+def test_frontmatter_dates_become_iso_strings() -> None:
+    text = "---\ncreated: 2026-11-20\nreviews: [2026-12-01]\n---\n# Café\n"
+
+    note = parse_note("cafe/extracao.md", text)
+
+    assert note.frontmatter == {"created": "2026-11-20", "reviews": ["2026-12-01"]}
