@@ -84,6 +84,7 @@ At home it will run on one VM in my Proxmox server, with the same Docker Compose
 - [`docs/experiments.md`](docs/experiments.md): the numbers after each phase.
 - [`docs/licoes/`](docs/licoes/): what I learned in each phase, in Portuguese.
 - [`docs/mapa/index.html`](docs/mapa/index.html): an interactive map of the pipeline, in Portuguese.
+- [`AGENTS.md`](AGENTS.md): the rules coding agents follow here; Claude Code reads it through [`CLAUDE.md`](CLAUDE.md).
 
 The figures are drawn by `scripts/draw_architecture.py`; run it again when a phase changes the picture.
 
