@@ -10,9 +10,9 @@ from collections.abc import AsyncIterator, Iterator
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from rag.db.session import create_engine, create_session_factory
+from rag.db.session import create_engine
 
 TEST_DATABASE_URL = os.environ.get(
     "RAG_TEST_DATABASE_URL", "postgresql+asyncpg://rag:rag@localhost:5432/rag_test"
@@ -41,12 +41,24 @@ async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
 
 
 @pytest.fixture
-async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    """A session whose work is rolled back after each test."""
+async def session_factory(engine: AsyncEngine) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Sessions inside one outer transaction that is rolled back after each test.
+
+    ``create_savepoint`` turns the code's own ``commit()`` calls into savepoints, so
+    code that commits per document can be tested without leaving rows behind.
+    """
     async with engine.connect() as connection:
         transaction = await connection.begin()
-        session_factory = create_session_factory(connection)
-        async with session_factory() as session:
-            yield session
+        yield async_sessionmaker(
+            connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
         if transaction.is_active:  # a failed flush may have rolled it back already
             await transaction.rollback()
+
+
+@pytest.fixture
+async def session(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    async with session_factory() as session:
+        yield session
