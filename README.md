@@ -2,7 +2,7 @@
 
 Ask questions about my Markdown notes and get answers that cite the exact passage they came from. Built from scratch in async Python on PostgreSQL + pgvector, without a RAG framework, so every part (chunking, hybrid search, reranking, grounded generation, evaluation) is visible and measured.
 
-> **Status:** Phase 0 (foundation). No code yet; the commands below apply from Phase 1 on.
+> **Status:** Phase 1 (naive RAG): fixed-size chunks, vector search and cited answers from the CLI.
 
 ## How it works
 
@@ -21,9 +21,9 @@ QUERY (API)         question → full-text search + vector search → RRF → cr
 
 Python 3.12 · `uv` · FastAPI (async) · PostgreSQL 17 + pgvector · SQLAlchemy 2.0 (asyncpg) · Alembic · Typer · Ollama (`qwen3-embedding:0.6b`) · `bge-reranker-v2-m3` · Claude API (`claude-opus-5-5`) · pytest · ruff · Docker Compose · GitHub Actions
 
-## Getting started (from Phase 1)
+## Getting started
 
-Requires [uv](https://docs.astral.sh/uv/), Docker, [Ollama](https://ollama.com) and access to the Anthropic API.
+Requires [uv](https://docs.astral.sh/uv/), Docker (or Podman), [Ollama](https://ollama.com) and access to the Anthropic API.
 
 ```bash
 ollama pull qwen3-embedding:0.6b
@@ -33,12 +33,15 @@ uv sync
 docker compose up -d db
 uv run alembic upgrade head
 
-uv run rag ingest && uv run rag worker
+uv run rag ingest               # index new and changed notes
+uv run rag search "what is RRF?" --trace
 uv run rag ask "what is hybrid search?"
-uv run rag search "RRF" --mode hybrid --trace
-uv run rag eval --retrieval-only
-docker compose up               # API at http://127.0.0.1:8000/docs, plus the worker
+uv run rag eval --retrieval-only --golden evals/golden.example.jsonl
 ```
+
+`.env.example` points at `examples/corpus/`, so everything above works before you index your own notes.
+
+Later phases add `rag search --mode hybrid`, `rag worker`, and `docker compose up` for the API at http://127.0.0.1:8000/docs.
 
 ## Roadmap
 
