@@ -1,0 +1,8 @@
+Alembic migrations, run over asyncpg. Every schema change goes through here.
+
+    uv run alembic upgrade head                          # apply
+    uv run alembic revision --autogenerate -m "message"  # draft a new one
+    uv run alembic downgrade -1                          # undo the last one
+
+Autogenerate does not see extensions, text search configurations or generated
+columns: review and complete every draft by hand before committing it.

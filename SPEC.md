@@ -50,7 +50,7 @@ The code is public; the notes are not. Non-negotiable rules:
 
 | Part | Choice | Why |
 |---|---|---|
-| Language | Python 3.12+, managed with `uv` | Where the retrieval, embedding and evaluation ecosystem lives. |
+| Language | Python 3.12+ (pinned to 3.13), managed with `uv` | Where the retrieval, embedding and evaluation ecosystem lives. |
 | HTTP API | FastAPI, fully async | Pydantic types and a free `/docs` page; the standard for LLM backends. |
 | CLI | Typer | Ingest, ask and evaluate from the terminal without starting the server. |
 | Database | PostgreSQL 17 + `pgvector` | One database for documents, chunks, the keyword index and the vector index. Runs the same locally (Docker) and on managed services (AWS RDS supports pgvector). |
@@ -99,14 +99,14 @@ Every query step records a **trace** (what went in, what came out, with which sc
 ```
 rag/
 ├── pyproject.toml
-├── docker-compose.yml        # db (pgvector/pgvector:pg17), api, worker
+├── docker-compose.yml        # db (pgvector/pgvector:pg17); api and worker from Phase 6
 ├── Dockerfile
 ├── alembic.ini
-├── migrations/               # Alembic versions
-├── .env.example              # DATABASE_URL, RAG_CORPUS_PATHS, models
+├── migrations/               # Alembic environment and versions (0001_…)
+├── .env.example              # every RAG_* variable, documented
 ├── .ragignore.example
 ├── src/rag/
-│   ├── config.py             # Settings (pydantic-settings)
+│   ├── config.py             # Settings (pydantic-settings), RAG_ prefix
 │   ├── db/
 │   │   ├── models.py         # SQLAlchemy models
 │   │   └── session.py        # async engine and sessions
@@ -128,12 +128,15 @@ rag/
 │   ├── jobs/
 │   │   ├── queue.py          # JobQueue protocol + Postgres implementation
 │   │   └── worker.py
+│   ├── evaluation/
+│   │   ├── golden.py         # golden question schema and loader
+│   │   ├── metrics.py        # hit@k, recall@k, MRR, LLM judge
+│   │   └── runner.py
 │   ├── api/main.py           # FastAPI
 │   └── cli.py                # Typer
 ├── evals/
-│   ├── golden.example.jsonl
-│   ├── metrics.py            # hit@k, recall@k, MRR, LLM judge
-│   └── run.py
+│   ├── golden.example.jsonl  # format, with questions about examples/corpus
+│   └── private/              # gitignored: the real golden set and results
 ├── examples/corpus/          # public notes for tests
 ├── tests/{unit,integration}/
 ├── .github/workflows/ci.yml
@@ -168,7 +171,7 @@ queries     (id, question, created_at, trace JSONB, answer, usage JSONB, latency
 - `heading_path` is the chain of headings above the chunk ("Karpathy > Ideas > Context"). It is weighted highest in the keyword index and becomes the citation title.
 - `content_hash` makes reindexing incremental.
 - The vector dimension (1024) comes from the embedding model; changing models means a migration and a full reindex, and the code refuses to mix dimensions.
-- All of this is created by Alembic migrations, never by hand.
+- All of this is created by Alembic migrations, never by hand. Each piece arrives with the phase that needs it: `0001` creates `documents` and `chunks` with the `vector` extension (Phase 0); `unaccent`, `pt_unaccent` and the generated `tsv` column with its GIN index come in Phase 3; the HNSW index in Phase 4; `ingest_jobs` and `queries` in Phase 6.
 
 ## 5. Behaviour
 
