@@ -247,10 +247,10 @@ class Station:
 OLLAMA = Tag("Ollama", "local")
 INGESTION = [
     Station("Your notes", ("Markdown, Obsidian", "RAG_CORPUS_PATHS"), icon="notes"),
-    Station("Read", ("frontmatter and title", "skips unchanged notes"), "notes.py", "1"),
+    Station("Read", ("frontmatter, tags, links", "skips unchanged notes"), "notes.py", "1"),
     Station(
         "Split",
-        ("500-token chunks", "75 tokens of overlap"),
+        ("one chunk per section", "long ones cut on paragraphs"),
         "chunking.py",
         "2",
         tags=(Tag("P5 add context", "next"),),
