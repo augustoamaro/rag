@@ -43,6 +43,7 @@ async def keyword_search(session: AsyncSession, question: str, k: int) -> list[H
             text=row.text,
             rank=rank,
             score=row.score,
+            ranks={"fts": rank},
         )
         for rank, row in enumerate(rows, start=1)
     ]

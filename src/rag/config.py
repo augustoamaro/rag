@@ -12,6 +12,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 ChunkerName = Literal["fixed", "headings"]
+# dense: vectors only (Phase 1). fts: Postgres full-text only. hybrid: both, fused (Phase 3).
+SearchMode = Literal["dense", "fts", "hybrid"]
 
 
 class Settings(BaseSettings):
@@ -40,6 +42,8 @@ class Settings(BaseSettings):
     section_max_tokens: int = 800  # headings: longer sections are split on paragraphs
     section_min_tokens: int = 100  # headings: shorter sections join a neighbour
     top_k: int = 6
+    search_mode: SearchMode = "hybrid"
+    search_candidates: int = 30  # hybrid: how many each retriever passes to the fusion
 
     @field_validator("corpus_paths", mode="before")
     @classmethod

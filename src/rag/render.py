@@ -3,9 +3,10 @@
 from rag.evaluation.runner import DEPTH, HIT_K, RetrievalEvaluation, Scores
 from rag.generate.answer import Answer, Citation
 from rag.ingest.pipeline import IngestReport
-from rag.retrieve.dense import Retrieval
+from rag.retrieve.pipeline import Retrieval
 
 PREVIEW_CHARS = 160
+STEP_ORDER = ("embed", "fts", "dense", "fusion")
 
 
 def render_answer(answer: Answer) -> str:
@@ -37,16 +38,21 @@ def render_answer(answer: Answer) -> str:
 
 
 def render_hits(retrieval: Retrieval, trace: bool) -> str:
-    """One block per hit: rank, cosine similarity, source and a one-line preview."""
+    """One block per hit: rank, score, source and a one-line preview.
+
+    The score depends on the mode: cosine similarity (dense), ts_rank_cd (fts) or the
+    RRF sum (hybrid). The trace adds where each list placed the hit and the timings.
+    """
     lines = []
     for hit in retrieval.hits:
-        lines.append(f"{hit.rank}. {hit.score:.3f}  {hit.source}")
+        lines.append(f"{hit.rank}. {hit.score:.4f}  {hit.source}")
+        if trace:
+            lines.append("   " + ", ".join(f"{name} #{rank}" for name, rank in hit.ranks.items()))
         lines.append(f"   {_one_line(hit.text)[:PREVIEW_CHARS]}")
     if trace:
-        lines += [
-            "",
-            f"trace: embed {retrieval.embed_ms:.1f} ms, search {retrieval.search_ms:.1f} ms",
-        ]
+        steps = [step for step in STEP_ORDER if step in retrieval.timings]
+        timings = ", ".join(f"{step} {retrieval.timings[step]:.1f} ms" for step in steps)
+        lines += ["", f"trace ({retrieval.mode}): {timings}"]
     return "\n".join(lines)
 
 
