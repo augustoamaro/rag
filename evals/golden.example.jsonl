@@ -1,0 +1,6 @@
+{"id": "ex01", "question": "Qual é a proporção de café para o coado?", "type": "lookup", "expected": ["cafe/extracao.md#proporcao"], "reference": "60 g de café por litro de água."}
+{"id": "ex02", "question": "Quantos meses de custo de vida a reserva de emergência deve cobrir?", "type": "lookup", "expected": ["financas/reserva.md#quanto-guardar"], "reference": "De 6 a 12 meses."}
+{"id": "ex03", "question": "O que é RRF?", "type": "keyword", "expected": ["ia/busca-hibrida.md#fusao-rrf"], "reference": "Reciprocal Rank Fusion: soma 1/(60 + posição) de cada lista."}
+{"id": "ex04", "question": "Como deixar o café menos amargo?", "type": "paraphrase", "expected": ["cafe/extracao.md#amargor"], "reference": "Moer mais grosso ou usar água a 92 °C em vez de fervendo."}
+{"id": "ex05", "question": "Por que a busca por vetores precisa da busca por palavras, e como as duas listas são juntadas?", "type": "multi_hop", "expected": ["ia/embeddings.md#limites", "ia/busca-hibrida.md#fusao-rrf"], "reference": "Embeddings erram códigos e nomes raros; a RRF junta as listas pelas posições."}
+{"id": "ex06", "question": "Qual é a capital da Austrália?", "type": "unanswerable"}
