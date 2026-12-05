@@ -16,7 +16,7 @@ from rag.config import Settings
 from rag.db.session import create_engine, create_session_factory
 from rag.generate.answer import ClaudeGenerator
 from rag.index.embed import Embedder, OllamaEmbedder
-from rag.ingest.chunking import chunk_fixed
+from rag.ingest.chunking import chunk_by_headings, chunk_fixed
 from rag.ingest.pipeline import Chunker
 
 
@@ -44,7 +44,15 @@ async def open_services(settings: Settings) -> AsyncIterator[Services]:
 
 
 def make_chunker(settings: Settings) -> Chunker:
-    return partial(chunk_fixed, size=settings.chunk_tokens, overlap=settings.chunk_overlap_tokens)
+    if settings.chunker == "fixed":
+        return partial(
+            chunk_fixed, size=settings.chunk_tokens, overlap=settings.chunk_overlap_tokens
+        )
+    return partial(
+        chunk_by_headings,
+        max_tokens=settings.section_max_tokens,
+        min_tokens=settings.section_min_tokens,
+    )
 
 
 def make_generator(settings: Settings) -> ClaudeGenerator:
