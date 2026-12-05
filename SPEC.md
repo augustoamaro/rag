@@ -102,9 +102,11 @@ rag/
 │   │   ├── embed.py            # Embedder protocol + Ollama implementation
 │   │   └── store.py            # reads and writes documents and chunks
 │   ├── retrieve/
+│   │   ├── hits.py             # Hit: a ranked passage and where it came from
 │   │   ├── dense.py            # pgvector nearest neighbours
-│   │   ├── lexical.py          # Phase 3: Postgres full-text search
-│   │   ├── fusion.py           # Phase 3: Reciprocal Rank Fusion
+│   │   ├── lexical.py          # Postgres full-text search
+│   │   ├── fusion.py           # Reciprocal Rank Fusion
+│   │   ├── pipeline.py         # retrieve(question, mode) → hits + timings
 │   │   └── rerank.py           # Phase 4: cross-encoder
 │   ├── generate/answer.py      # Claude with search_result blocks and citations
 │   ├── evaluation/
@@ -161,7 +163,7 @@ queries     (id, question, created_at, trace JSONB, answer, usage JSONB, latency
 |---|---|---|
 | `0001` | 0 | `vector` extension, `documents`, `chunks` |
 | `0002` | 2 | `documents.tags` and `documents.links` |
-| next | 3 | `unaccent`, `pt_unaccent`, the generated `tsv` column and its GIN index |
+| `0003` | 3 | `unaccent`, `pt_unaccent`, the generated `tsv` column and its GIN index |
 | next | 4 | the HNSW index |
 | next | 6 | `ingest_jobs`, `queries` |
 
@@ -175,7 +177,7 @@ queries     (id, question, created_at, trace JSONB, answer, usage JSONB, latency
 | Database | PostgreSQL 17 + `pgvector` | One database for documents, chunks, the keyword index and the vector index. Runs the same in Docker and on managed services (AWS RDS supports pgvector). |
 | Data access | SQLAlchemy 2.1 (async, `asyncpg`) + `pgvector-python` | Typed models; raw SQL where the query is the lesson (hybrid search). |
 | Migrations | Alembic | Every schema change is a reviewed, reversible migration. |
-| Keyword search | Postgres full-text search: a `pt_unaccent` configuration, a generated `tsvector` column with a GIN index, ranked by `ts_rank_cd` | Native and available everywhere. "atenção" matches "atencao" and "atenções". Not true BM25 (see §10). |
+| Keyword search | Postgres full-text search: a `pt_unaccent` configuration, a generated `tsvector` column with a GIN index, ranked by `ts_rank_cd` | Native and available everywhere. Accents don't matter ("atencao" finds "atenção") and most plurals share a stem ("cafés" finds "café"). Not true BM25 (see §10). |
 | Vector search | `pgvector`, `vector(1024)`, cosine distance; HNSW index from Phase 4 | Phase 4 measures the approximate index's recall against the exact scan used until then. |
 | Embeddings | `qwen3-embedding:0.6b` on Ollama, local | Among the best open models for Portuguese on MTEB-PT (2026), and the 0.6B runs on a CPU. The 4B is the swap if the evaluation asks for it. |
 | Reranker | `BAAI/bge-reranker-v2-m3` (cross-encoder, `sentence-transformers`), local | Multilingual, and fast enough on a CPU for 30 candidates. |
@@ -210,8 +212,8 @@ Each list describes where the plan ends up; the phase in parentheses says when a
 
 ### Query
 
-1. Vector search returns the 6 nearest chunks (Phase 1). From Phase 3, full-text and vector search each return 30 candidates, concurrently (`asyncio.gather`).
-2. Reciprocal Rank Fusion merges the two rankings: `score = Σ 1/(60 + rank)` (Phase 3).
+1. Full-text and vector search each return 30 candidates. Keyword search runs in Postgres while Ollama embeds the question (`asyncio.gather`). The question's words are joined with OR, so a chunk needs only some of them; `ts_rank_cd` ranks the ones with more, closer together, first.
+2. Reciprocal Rank Fusion merges the two rankings: `score = Σ 1/(60 + rank)`. `RAG_SEARCH_MODE` (or `--mode`) can also run one retriever alone, `dense` or `fts`, for comparison.
 3. The cross-encoder reranks the 30 and keeps the best 6 (Phase 4).
 4. Below a reranker threshold, the answer is "I couldn't find that in your notes" and Claude isn't called (Phase 4).
 5. Each chunk becomes a `search_result` block with `source` (note path + heading anchor), `title` (note title + `heading_path`) and `citations: {"enabled": true}`.
@@ -220,7 +222,7 @@ Each list describes where the plan ends up; the phase in parentheses says when a
 
 ### Commands and API
 
-The CLI today: `rag ingest [--full]`, `rag search "..." [--k] [--trace]`, `rag ask "..."`, `rag eval --retrieval-only`. Later phases add `--mode` to search, the full `rag eval`, `rag worker` and `rag serve`.
+The CLI today: `rag ingest [--full]`, `rag search "..." [--k] [--mode] [--trace]`, `rag ask "..." [--mode]`, `rag eval --retrieval-only [--mode]`. Later phases add the full `rag eval`, `rag worker` and `rag serve`.
 
 The API arrives in Phase 6 and mirrors the CLI:
 
@@ -318,6 +320,7 @@ The VM runs the app as soon as Phase 6 puts `api` and `worker` in Compose. Until
 ## 10. Risks and open questions
 
 - **Not true BM25:** `ts_rank_cd` rewards term density but lacks BM25's IDF and saturation. RRF only uses ranks, so this matters less. If `keyword` questions still lag, I'll try ParadeDB's `pg_search` (true BM25) as an experiment, knowing it isn't available on RDS.
+- **Stems after unaccent:** the Portuguese stemmer expects accents, so once they are stripped "atenção" and "atenções" land on different stems (`atenca`, `atenco`). Accent-insensitive matching is worth more than that one plural; vector search covers the gap.
 - **Portuguese with English terms:** the 0.6B embedder may stumble on technical English terms. Hybrid search should compensate; if not, I'll test the 4B.
 - **Short, loose notes:** chunks of a few lines make weak vectors. Merging short sections and the Phase 5 context address this.
 - **Biased questions:** writing questions with the note's own words makes keyword search look better than it is. That's why the `paraphrase` type exists.
