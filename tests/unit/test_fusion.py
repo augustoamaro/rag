@@ -34,10 +34,14 @@ def test_the_score_sums_one_over_k_plus_rank_from_each_list() -> None:
     assert fused[1].score == pytest.approx(1 / (RRF_K + 1))
 
 
-def test_each_hit_records_its_rank_in_every_list_that_found_it() -> None:
+def test_each_hit_records_its_rank_in_every_list_and_after_fusion() -> None:
     fused = reciprocal_rank_fusion({"dense": _hits(1, 2), "fts": _hits(3, 2)}, k=3)
 
-    assert [hit.ranks for hit in fused] == [{"dense": 2, "fts": 2}, {"dense": 1}, {"fts": 1}]
+    assert [hit.ranks for hit in fused] == [
+        {"dense": 2, "fts": 2, "rrf": 1},
+        {"dense": 1, "rrf": 2},
+        {"fts": 1, "rrf": 3},
+    ]
 
 
 def test_fused_hits_are_cut_to_k_and_ranked_from_one() -> None:

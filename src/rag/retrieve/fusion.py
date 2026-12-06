@@ -19,8 +19,9 @@ RRF_K = 60
 def reciprocal_rank_fusion(rankings: Mapping[str, Sequence[Hit]], k: int) -> list[Hit]:
     """Merge the named rankings into one of up to ``k`` hits, best first.
 
-    Each fused hit keeps its rank in every list that found it (``Hit.ranks``). Ties
-    go to the chunk with the better single rank, then to the lower chunk id.
+    Each fused hit keeps its rank in every list that found it, plus its fused rank
+    as ``"rrf"`` (``Hit.ranks``), so a later reranker can show where it moved from.
+    Ties go to the chunk with the better single rank, then to the lower chunk id.
     """
     scores: dict[int, float] = {}
     ranks: dict[int, dict[str, int]] = {}
@@ -33,6 +34,11 @@ def reciprocal_rank_fusion(rankings: Mapping[str, Sequence[Hit]], k: int) -> lis
 
     order = sorted(scores, key=lambda id_: (-scores[id_], min(ranks[id_].values()), id_))
     return [
-        replace(hits[chunk_id], rank=position, score=scores[chunk_id], ranks=ranks[chunk_id])
+        replace(
+            hits[chunk_id],
+            rank=position,
+            score=scores[chunk_id],
+            ranks={**ranks[chunk_id], "rrf": position},
+        )
         for position, chunk_id in enumerate(order[:k], start=1)
     ]

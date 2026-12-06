@@ -69,7 +69,7 @@ async def test_hybrid_hits_carry_their_rank_in_both_lists(indexed: AsyncSession)
 
     assert len(retrieval.hits) == 3
     assert retrieval.hits[0].path == "financas/reserva.md"
-    assert retrieval.hits[0].ranks.keys() == {"dense", "fts"}
+    assert retrieval.hits[0].ranks.keys() == {"dense", "fts", "rrf"}
 
 
 async def test_each_mode_times_its_own_steps(indexed: AsyncSession) -> None:
