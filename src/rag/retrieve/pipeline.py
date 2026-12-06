@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from rag.config import SearchMode
 from rag.index.embed import Embedder
-from rag.retrieve.dense import vector_search
+from rag.retrieve.dense import DEFAULT_EF_SEARCH, vector_search
 from rag.retrieve.fusion import reciprocal_rank_fusion
 from rag.retrieve.hits import Hit
 from rag.retrieve.lexical import keyword_search
@@ -51,11 +51,12 @@ async def retrieve(
     candidates: int = 30,
     reranker: Reranker | None = None,
     min_score: float = 0.0,
+    ef_search: int = DEFAULT_EF_SEARCH,
 ) -> Retrieval:
     """Return the ``k`` best chunks for ``question`` in the given ``mode``, best first."""
     timings: dict[str, float] = {}
     depth = max(candidates, k) if reranker or mode == "hybrid" else k
-    hits = await _search(session, embedder, question, mode, depth, timings)
+    hits = await _search(session, embedder, question, mode, depth, ef_search, timings)
 
     if reranker is None:
         return Retrieval(question=question, mode=mode, hits=hits[:k], timings=timings)
@@ -73,6 +74,7 @@ async def _search(
     question: str,
     mode: SearchMode,
     depth: int,
+    ef_search: int,
     timings: dict[str, float],
 ) -> list[Hit]:
     """The first ``depth`` hits of one retriever, or of both fused."""
@@ -80,7 +82,7 @@ async def _search(
         return await _timed(timings, "fts", keyword_search(session, question, depth))
     if mode == "dense":
         vector = await _timed(timings, "embed", embedder.embed_query(question))
-        return await _timed(timings, "dense", vector_search(session, vector, depth))
+        return await _timed(timings, "dense", vector_search(session, vector, depth, ef_search))
 
     # Keyword search runs in Postgres while Ollama embeds the question. The session
     # still sees one query at a time: the embedding is an HTTP call, not SQL.
@@ -88,7 +90,7 @@ async def _search(
         _timed(timings, "embed", embedder.embed_query(question)),
         _timed(timings, "fts", keyword_search(session, question, depth)),
     )
-    vector_hits = await _timed(timings, "dense", vector_search(session, vector, depth))
+    vector_hits = await _timed(timings, "dense", vector_search(session, vector, depth, ef_search))
     started = time.perf_counter()
     fused = reciprocal_rank_fusion({"dense": vector_hits, "fts": keyword_hits}, depth)
     timings["fusion"] = (time.perf_counter() - started) * 1000

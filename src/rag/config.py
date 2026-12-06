@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     top_k: int = 6
     search_mode: SearchMode = "hybrid"
     search_candidates: int = 30  # how many candidates the fusion and the reranker see
+    # HNSW keeps this many neighbours while walking the graph: higher finds more of the
+    # true nearest chunks and costs time. `rag eval --hnsw-recall` measures the trade.
+    hnsw_ef_search: int = 40
 
     # A cross-encoder reorders the candidates (Phase 4). Under the minimum score (0 to 1)
     # the best passage is judged not to answer: `rag ask` says so without calling Claude.

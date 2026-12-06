@@ -12,6 +12,7 @@ import typer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rag.config import SearchMode, Settings
+from rag.evaluation.ann import hnsw_recall as measure_hnsw_recall
 from rag.evaluation.golden import load_golden_set
 from rag.evaluation.runner import RetrievalEvaluation, evaluate_retrieval
 from rag.generate.answer import Answer
@@ -94,6 +95,9 @@ def eval_command(
     ] = False,
     mode: Mode = None,
     rerank: Rerank = None,
+    hnsw_recall: Annotated[
+        bool, typer.Option(help="Also measure how much of the exact search HNSW finds.")
+    ] = False,
 ) -> None:
     """Score the golden set: hit@6, recall@10 and MRR@10, overall and per question type."""
     if not retrieval_only:
@@ -111,8 +115,15 @@ def eval_command(
         )
         raise typer.Exit(1)
 
-    evaluation = asyncio.run(_evaluate(Settings(), golden, mode, rerank))
+    settings = Settings()
+    evaluation = asyncio.run(_evaluate(settings, golden, mode, rerank))
     typer.echo(render_evaluation(evaluation))
+    if hnsw_recall:
+        recall = asyncio.run(_hnsw_recall(settings, golden))
+        typer.echo(
+            f"\nHNSW recall@{settings.search_candidates} against the exact scan: {recall:.3f} "
+            f"(ef_search {settings.hnsw_ef_search})"
+        )
 
 
 async def _ingest(settings: Settings, full: bool) -> IngestReport:
@@ -147,6 +158,16 @@ async def _evaluate(
         return await evaluate_retrieval(questions, search)
 
 
+async def _hnsw_recall(settings: Settings, golden: Path) -> float:
+    """Measure the index on the golden questions, at the depth the reranker sees."""
+    questions = load_golden_set(golden)
+    async with open_services(settings) as services, services.session_factory() as session:
+        vectors = [await services.embedder.embed_query(q.question) for q in questions]
+        return await measure_hnsw_recall(
+            session, vectors, k=settings.search_candidates, ef_search=settings.hnsw_ef_search
+        )
+
+
 def _reranker(settings: Settings, rerank: bool | None) -> Reranker | None:
     """The cross-encoder if this run reranks (the flag wins over RAG_RERANK)."""
     return make_reranker(settings) if (settings.rerank if rerank is None else rerank) else None
@@ -171,6 +192,7 @@ async def _search(
         candidates=settings.search_candidates,
         reranker=reranker,
         min_score=settings.rerank_min_score,
+        ef_search=settings.hnsw_ef_search,
     )
 
 
