@@ -18,7 +18,8 @@ from rag.generate.answer import Answer
 from rag.ingest.pipeline import IngestReport, ingest
 from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
 from rag.retrieve.pipeline import Retrieval, retrieve
-from rag.wiring import Services, make_chunker, make_generator, open_services
+from rag.retrieve.rerank import Reranker
+from rag.wiring import Services, make_chunker, make_generator, make_reranker, open_services
 
 app = typer.Typer(help="Retrieval-augmented generation over Markdown notes.", no_args_is_help=True)
 
@@ -28,6 +29,14 @@ Mode = Annotated[
     SearchMode | None,
     typer.Option(help="dense (vectors), fts (words) or hybrid (both). Default: RAG_SEARCH_MODE."),
 ]
+Rerank = Annotated[
+    bool | None,
+    typer.Option(
+        "--rerank/--no-rerank", help="Reorder with the cross-encoder. Default: RAG_RERANK."
+    ),
+]
+
+NOT_FOUND = "I couldn't find that in your notes."
 
 PRIVATE_GOLDEN_SET = Path("evals/private/golden.jsonl")
 
@@ -45,21 +54,30 @@ def ingest_command(
 
 
 @app.command("search")
-def search_command(question: str, k: TopK = None, mode: Mode = None, trace: Trace = False) -> None:
+def search_command(
+    question: str, k: TopK = None, mode: Mode = None, rerank: Rerank = None, trace: Trace = False
+) -> None:
     """Show the passages retrieved for a question, without calling Claude."""
     settings = Settings()
-    retrieval = asyncio.run(_retrieve(settings, question, k or settings.top_k, mode))
+    retrieval = asyncio.run(_retrieve(settings, question, k or settings.top_k, mode, rerank))
     typer.echo(render_hits(retrieval, trace=trace))
 
 
 @app.command("ask")
-def ask_command(question: str, k: TopK = None, mode: Mode = None, trace: Trace = False) -> None:
+def ask_command(
+    question: str, k: TopK = None, mode: Mode = None, rerank: Rerank = None, trace: Trace = False
+) -> None:
     """Answer a question from the notes, with citations."""
     settings = Settings()
-    retrieval = asyncio.run(_retrieve(settings, question, k or settings.top_k, mode))
+    retrieval = asyncio.run(_retrieve(settings, question, k or settings.top_k, mode, rerank))
     if not retrieval.hits:
         typer.echo("The index is empty. Run `rag ingest` first.", err=True)
         raise typer.Exit(1)
+    if retrieval.abstained:  # no passage answers it: don't pay Claude to say so
+        typer.echo(NOT_FOUND)
+        if trace:
+            typer.echo("\n" + render_hits(retrieval, trace=True))
+        return
 
     answer = asyncio.run(make_generator(settings).answer(question, retrieval.hits))
     typer.echo(render_answer(answer))
@@ -75,6 +93,7 @@ def eval_command(
         bool, typer.Option(help="Score retrieval only: free, no Claude calls.")
     ] = False,
     mode: Mode = None,
+    rerank: Rerank = None,
 ) -> None:
     """Score the golden set: hit@6, recall@10 and MRR@10, overall and per question type."""
     if not retrieval_only:
@@ -92,7 +111,7 @@ def eval_command(
         )
         raise typer.Exit(1)
 
-    evaluation = asyncio.run(_evaluate(Settings(), golden, mode))
+    evaluation = asyncio.run(_evaluate(Settings(), golden, mode, rerank))
     typer.echo(render_evaluation(evaluation))
 
 
@@ -108,28 +127,36 @@ async def _ingest(settings: Settings, full: bool) -> IngestReport:
 
 
 async def _retrieve(
-    settings: Settings, question: str, k: int, mode: SearchMode | None
+    settings: Settings, question: str, k: int, mode: SearchMode | None, rerank: bool | None
 ) -> Retrieval:
+    reranker = _reranker(settings, rerank)
     async with open_services(settings) as services, services.session_factory() as session:
-        return await _search(settings, services, session, question, k, mode)
+        return await _search(settings, services, session, reranker, question, k, mode)
 
 
 async def _evaluate(
-    settings: Settings, golden: Path, mode: SearchMode | None
+    settings: Settings, golden: Path, mode: SearchMode | None, rerank: bool | None
 ) -> RetrievalEvaluation:
     questions = load_golden_set(golden)
+    reranker = _reranker(settings, rerank)
     async with open_services(settings) as services, services.session_factory() as session:
 
         async def search(question: str, k: int) -> Retrieval:
-            return await _search(settings, services, session, question, k, mode)
+            return await _search(settings, services, session, reranker, question, k, mode)
 
         return await evaluate_retrieval(questions, search)
+
+
+def _reranker(settings: Settings, rerank: bool | None) -> Reranker | None:
+    """The cross-encoder if this run reranks (the flag wins over RAG_RERANK)."""
+    return make_reranker(settings) if (settings.rerank if rerank is None else rerank) else None
 
 
 async def _search(
     settings: Settings,
     services: Services,
     session: AsyncSession,
+    reranker: Reranker | None,
     question: str,
     k: int,
     mode: SearchMode | None,
@@ -142,6 +169,8 @@ async def _search(
         k,
         mode=mode or settings.search_mode,
         candidates=settings.search_candidates,
+        reranker=reranker,
+        min_score=settings.rerank_min_score,
     )
 
 
