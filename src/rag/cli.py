@@ -17,7 +17,6 @@ from rag.evaluation.runner import RetrievalEvaluation, evaluate_retrieval
 from rag.generate.answer import Answer
 from rag.ingest.pipeline import IngestReport, ingest
 from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
-from rag.retrieve.hits import Hit
 from rag.retrieve.pipeline import Retrieval, retrieve
 from rag.wiring import Services, make_chunker, make_generator, open_services
 
@@ -121,8 +120,8 @@ async def _evaluate(
     questions = load_golden_set(golden)
     async with open_services(settings) as services, services.session_factory() as session:
 
-        async def search(question: str, k: int) -> list[Hit]:
-            return (await _search(settings, services, session, question, k, mode)).hits
+        async def search(question: str, k: int) -> Retrieval:
+            return await _search(settings, services, session, question, k, mode)
 
         return await evaluate_retrieval(questions, search)
 

@@ -5,6 +5,7 @@ import pytest
 from rag.evaluation.golden import GoldenQuestion, QuestionType
 from rag.evaluation.runner import evaluate_retrieval
 from rag.retrieve.hits import Hit
+from rag.retrieve.pipeline import Retrieval
 
 
 def _hit(rank: int, path: str, heading: str) -> Hit:
@@ -18,8 +19,12 @@ RESULTS = {
 }
 
 
-async def _search(question: str, k: int) -> list[Hit]:
-    return RESULTS.get(question, [])[:k]
+ABSTAINS = {"capital?", "rrf?"}  # one right refusal, one wrong one
+
+
+async def _search(question: str, k: int) -> Retrieval:
+    hits = RESULTS.get(question, [])[:k]
+    return Retrieval(question, "dense", hits, {}, abstained=question in ABSTAINS)
 
 
 def _question(id_: str, question: str, type_: QuestionType, *expected: str) -> GoldenQuestion:
@@ -57,3 +62,16 @@ async def test_each_miss_is_listed_with_what_came_back_instead() -> None:
     [miss] = [result for result in evaluation.results if not result.hit]
     assert miss.id == "q3"
     assert miss.retrieved[0] == "corrida/treino.md#descanso"
+
+
+async def test_abstention_is_counted_on_both_kinds_of_question() -> None:
+    abstention = (await evaluate_retrieval(QUESTIONS, _search)).abstention
+
+    assert (abstention.unanswerable, abstention.abstained_unanswerable) == (1, 1)
+    assert (abstention.answerable, abstention.abstained_answerable) == (3, 1)
+
+
+async def test_each_result_says_whether_retrieval_abstained() -> None:
+    evaluation = await evaluate_retrieval(QUESTIONS, _search)
+
+    assert [result.abstained for result in evaluation.results] == [False, False, True]
