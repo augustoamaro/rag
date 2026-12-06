@@ -1,6 +1,6 @@
 """The retrieval pipeline over the indexed example corpus, in each search mode."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -81,3 +81,89 @@ async def test_each_mode_times_its_own_steps(indexed: AsyncSession) -> None:
     assert await steps("dense") == {"embed", "dense"}
     assert await steps("fts") == {"fts"}
     assert await steps("hybrid") == {"embed", "dense", "fts", "fusion"}
+
+
+class KeywordReranker:
+    """Scores 1.0 for passages that contain ``word``, else 0.0."""
+
+    def __init__(self, word: str) -> None:
+        self.word = word
+        self.passages: list[str] = []
+
+    async def score(self, question: str, passages: Sequence[str]) -> list[float]:
+        self.passages = list(passages)
+        return [1.0 if self.word in passage else 0.0 for passage in passages]
+
+
+async def test_the_reranker_decides_the_final_order(indexed: AsyncSession) -> None:
+    retrieval = await retrieve(
+        indexed,
+        FakeEmbedder(),
+        "moagem do café",
+        k=2,
+        mode="dense",
+        reranker=KeywordReranker("Selic"),
+    )
+
+    top = retrieval.hits[0]
+    assert "Selic" in top.text
+    assert top.rank == 1 and top.score == 1.0
+    assert top.ranks["dense"] > 1
+
+
+async def test_the_reranker_sees_every_candidate_with_its_headings(indexed: AsyncSession) -> None:
+    reranker = KeywordReranker("Selic")
+
+    await retrieve(
+        indexed, FakeEmbedder(), "café", k=2, mode="hybrid", candidates=5, reranker=reranker
+    )
+
+    assert len(reranker.passages) == 5
+    assert all(passage.count("\n\n") >= 1 for passage in reranker.passages)
+
+
+async def test_reranking_is_timed(indexed: AsyncSession) -> None:
+    retrieval = await retrieve(
+        indexed, FakeEmbedder(), "café", k=2, mode="dense", reranker=KeywordReranker("x")
+    )
+
+    assert set(retrieval.timings) == {"embed", "dense", "rerank"}
+
+
+async def test_retrieval_abstains_when_no_passage_reaches_the_minimum(
+    indexed: AsyncSession,
+) -> None:
+    retrieval = await retrieve(
+        indexed,
+        FakeEmbedder(),
+        "capital da Mongólia",
+        k=3,
+        mode="dense",
+        reranker=KeywordReranker("Mongólia"),
+        min_score=0.5,
+    )
+
+    assert retrieval.abstained
+    assert len(retrieval.hits) == 3  # kept for the trace
+
+
+async def test_retrieval_answers_when_the_best_passage_reaches_the_minimum(
+    indexed: AsyncSession,
+) -> None:
+    retrieval = await retrieve(
+        indexed,
+        FakeEmbedder(),
+        "Tesouro Selic",
+        k=3,
+        mode="dense",
+        reranker=KeywordReranker("Selic"),
+        min_score=0.5,
+    )
+
+    assert not retrieval.abstained
+
+
+async def test_without_a_reranker_retrieval_never_abstains(indexed: AsyncSession) -> None:
+    retrieval = await retrieve(indexed, FakeEmbedder(), "capital da Mongólia", k=3, mode="dense")
+
+    assert not retrieval.abstained
