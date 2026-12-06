@@ -1,7 +1,9 @@
 """Plain-text rendering of answers, hits and ingestion reports for the CLI."""
 
+from dataclasses import replace
+
 from rag.evaluation.golden import QuestionType
-from rag.evaluation.runner import QuestionResult, RetrievalEvaluation, Scores
+from rag.evaluation.runner import Abstention, QuestionResult, RetrievalEvaluation, Scores
 from rag.generate.answer import Answer, AnswerPart, Citation
 from rag.ingest.pipeline import IngestReport
 from rag.render import render_answer, render_evaluation, render_hits, render_ingest_report
@@ -99,11 +101,21 @@ def test_evaluation_shows_overall_and_per_type_scores_and_the_misses() -> None:
         overall=Scores(count=3, hit_at_k=2 / 3, recall=2 / 3, mrr=0.5),
         by_type={QuestionType.KEYWORD: Scores(1, 0.0, 0.0, 0.0)},
         skipped=1,
+        abstention=Abstention(
+            unanswerable=1, abstained_unanswerable=1, answerable=3, abstained_answerable=0
+        ),
     )
 
     rendered = render_evaluation(evaluation)
 
     assert "all            3   0.667      0.667   0.500" in rendered
     assert "keyword        1   0.000      0.000   0.000" in rendered
-    assert "1 unanswerable question skipped" in rendered
+    assert "abstained on 1 of 1 unanswerable (right) and 0 of 3 answerable (wrong)" in rendered
     assert "q3 (keyword): expected ia/busca-hibrida.md#fusao-rrf" in rendered
+
+
+def test_an_abstained_search_says_no_passage_was_good_enough() -> None:
+    abstained = replace(_retrieval(), abstained=True)
+
+    assert "No passage reached the reranker's minimum score." in render_hits(abstained, False)
+    assert "minimum score" not in render_hits(_retrieval(), trace=False)

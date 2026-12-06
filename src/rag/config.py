@@ -43,7 +43,22 @@ class Settings(BaseSettings):
     section_min_tokens: int = 100  # headings: shorter sections join a neighbour
     top_k: int = 6
     search_mode: SearchMode = "hybrid"
-    search_candidates: int = 30  # hybrid: how many each retriever passes to the fusion
+    search_candidates: int = 30  # how many candidates the fusion and the reranker see
+    # HNSW keeps this many neighbours while walking the graph: higher finds more of the
+    # true nearest chunks and costs time. `rag eval --hnsw-recall` measures the trade.
+    hnsw_ef_search: int = 40
+
+    # A cross-encoder reorders the candidates (Phase 4). Under the minimum score (0 to 1)
+    # the best passage is judged not to answer: `rag ask` says so without calling Claude.
+    # Kept low on purpose: refusing an answerable question loses the answer, while letting
+    # an unanswerable one through costs one call, and Claude is told to say it doesn't
+    # know. Tune it with `rag eval --retrieval-only`, which counts abstentions.
+    rerank: bool = True
+    reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    # Each (question, passage) pair is cut to this many tokens. The model accepts 8192,
+    # but cost grows with length: on a CPU, 30 pairs of 500 tokens take about 10 s.
+    reranker_max_tokens: int = 512
+    rerank_min_score: float = 0.02
 
     @field_validator("corpus_paths", mode="before")
     @classmethod

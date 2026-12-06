@@ -269,14 +269,14 @@ QUERY = [
     ),
     Station(
         "Find best",
-        ("words and vectors, 30 each", "fused by rank (RRF), top 6"),
+        ("words and vectors, 30 each", "fused, reranked to 6"),
         "pipeline.py",
         "2",
-        tags=(Tag("P4 reranker", "next"), Tag("P4 HNSW", "next")),
+        tags=(Tag("reranker", "local"),),
     ),
     Station(
         "Claude answers",
-        ("only from those chunks", "cites every claim"),
+        ("only from those chunks", "skipped if none fits"),
         "answer.py",
         "3",
         tags=(Tag("Anthropic API", "cloud"),),
@@ -352,7 +352,7 @@ def metro_line(stations: list[Station], rail: float, colour: str) -> list[str]:
 
 def database_band(top: float, height: float, ingest_bottom: float, query_top: float) -> list[str]:
     chips = [
-        (2, "chunks + vectors", "vector(1024), cosine", False),
+        (2, "chunks + vectors", "vector(1024), HNSW", False),
         (3, "full-text index", "tsvector, GIN", False),
         (4, "documents", "one row per note", False),
     ]
@@ -416,9 +416,9 @@ def how_it_works() -> str:
         "How the RAG works, as two lines that meet at PostgreSQL. Ingestion: notes are read, "
         "split into one chunk per section, embedded by a local Ollama model and saved with "
         "pgvector and a full-text index. Query: the question is embedded by the same model, "
-        "keyword and vector search each return 30 chunks, Reciprocal Rank Fusion keeps the "
-        "best 6, and Claude answers only from them, citing each claim. Green dashed tags mark "
-        "later phases."
+        "keyword and vector search each return 30 chunks, Reciprocal Rank Fusion merges them "
+        "and a local cross-encoder keeps the best 6. Claude answers only from them, citing "
+        "each claim, and is not called when no chunk fits. Green dashed tags mark later phases."
     )
     return document(WIDTH, int(query_bottom + 84), label, body)
 

@@ -6,7 +6,7 @@ from rag.ingest.pipeline import IngestReport
 from rag.retrieve.pipeline import Retrieval
 
 PREVIEW_CHARS = 160
-STEP_ORDER = ("embed", "fts", "dense", "fusion")
+STEP_ORDER = ("embed", "fts", "dense", "fusion", "rerank")
 
 
 def render_answer(answer: Answer) -> str:
@@ -53,6 +53,8 @@ def render_hits(retrieval: Retrieval, trace: bool) -> str:
         steps = [step for step in STEP_ORDER if step in retrieval.timings]
         timings = ", ".join(f"{step} {retrieval.timings[step]:.1f} ms" for step in steps)
         lines += ["", f"trace ({retrieval.mode}): {timings}"]
+    if retrieval.abstained:
+        lines += ["", "No passage reached the reranker's minimum score."]
     return "\n".join(lines)
 
 
@@ -74,9 +76,12 @@ def render_evaluation(evaluation: RetrievalEvaluation) -> str:
         _score_row("all", evaluation.overall),
     ]
     lines += [_score_row(type_.value, scores) for type_, scores in evaluation.by_type.items()]
-    if evaluation.skipped:
-        noun = "question" if evaluation.skipped == 1 else "questions"
-        lines.append(f"\n{evaluation.skipped} unanswerable {noun} skipped (scored on answers)")
+    abstention = evaluation.abstention
+    lines.append(
+        f"\nabstained on {abstention.abstained_unanswerable} of {abstention.unanswerable} "
+        f"unanswerable (right) and {abstention.abstained_answerable} of "
+        f"{abstention.answerable} answerable (wrong)"
+    )
 
     misses = [result for result in evaluation.results if not result.hit]
     if misses:

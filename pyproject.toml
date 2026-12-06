@@ -14,7 +14,9 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.4",
+    "sentence-transformers>=6.3.0",
     "sqlalchemy[asyncio]>=2.1.10",
+    "torch>=2.15.0",
     "typer>=0.29.3",
 ]
 
@@ -59,3 +61,12 @@ dev = [
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]
+
+# CPU-only PyTorch: the reranker runs on a CPU, and the CUDA builds add gigabytes.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

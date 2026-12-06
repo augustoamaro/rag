@@ -76,6 +76,12 @@ class Chunk(Base):
     __table_args__ = (
         UniqueConstraint("document_id", "position"),
         Index("chunks_tsv_gin", "tsv", postgresql_using="gin"),
+        Index(
+            "chunks_emb_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

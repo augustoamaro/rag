@@ -18,6 +18,7 @@ from rag.generate.answer import ClaudeGenerator
 from rag.index.embed import Embedder, OllamaEmbedder
 from rag.ingest.chunking import chunk_by_headings, chunk_fixed
 from rag.ingest.pipeline import Chunker
+from rag.retrieve.rerank import CrossEncoderReranker, Reranker
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,23 @@ def make_chunker(settings: Settings) -> Chunker:
         max_tokens=settings.section_max_tokens,
         min_tokens=settings.section_min_tokens,
     )
+
+
+def make_reranker(settings: Settings) -> Reranker:
+    """Load the cross-encoder; the first run downloads it (about 2 GB) to the HF cache."""
+    # Imported here, not at the top: torch takes seconds to import, and only the
+    # commands that rerank should pay for it.
+    import torch
+    from sentence_transformers import CrossEncoder
+
+    # Sigmoid turns the model's logits into scores from 0 to 1, so the minimum score
+    # reads as a probability-like cut-off instead of a raw logit.
+    model = CrossEncoder(
+        settings.reranker_model,
+        activation_fn=torch.nn.Sigmoid(),
+        max_length=settings.reranker_max_tokens,
+    )
+    return CrossEncoderReranker(model)
 
 
 def make_generator(settings: Settings) -> ClaudeGenerator:
